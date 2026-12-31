@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">session-bridge architecture banner</title>
+  <desc id="hero-desc">session-bridge connects Claude Code, Antigravity, Codex CLI, and Gemini CLI through an MCP server, SQLite WAL task ledger, quota router, and A2A gateway with signed doorbell webhooks.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#132238"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="hub" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="340" rx="20" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1198" height="338" rx="19" fill="none" stroke="#334155" stroke-opacity="0.7"/>
+
+  <!-- Subtle architectural grid -->
+  <g stroke="#334155" stroke-opacity="0.16" stroke-width="1">
+    <path d="M0 85h1200M0 170h1200M0 255h1200"/>
+    <path d="M200 0v340M400 0v340M600 0v340M800 0v340M1000 0v340"/>
+  </g>
+
+  <!-- Soft accent bar along top -->
+  <rect x="48" y="0" width="1104" height="3" rx="1.5" fill="url(#accent)" opacity="0.9"/>
+
+  <!-- Left brand column -->
+  <g transform="translate(56, 66)">
+    <rect x="0" y="0" width="186" height="28" rx="14" fill="#1e293b" stroke="#38bdf8" stroke-opacity="0.5"/>
+    <circle cx="16" cy="14" r="4" fill="#34d399"/>
+    <text x="28" y="18.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#cbd5e1">PURE PYTHON 3.9+ STDLIB</text>
+
+    <text x="0" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="56" font-weight="800" fill="#f8fafc" letter-spacing="-1.5">session-bridge</text>
+    <text x="0" y="130" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#94a3b8">One shared ledger, mailbox, quota router,</text>
+    <text x="0" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#94a3b8">and A2A gateway for all four coding CLIs.</text>
+
+    <!-- Bottom pill row -->
+    <g transform="translate(0, 184)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">
+      <rect x="0" y="0" width="112" height="28" rx="6" fill="#0f172a" stroke="#475569"/>
+      <text x="56" y="18.5" text-anchor="middle" fill="#38bdf8">25 MCP tools</text>
+
+      <rect x="122" y="0" width="102" height="28" rx="6" fill="#0f172a" stroke="#475569"/>
+      <text x="173" y="18.5" text-anchor="middle" fill="#34d399">0 runtime deps</text>
+
+      <rect x="234" y="0" width="128" height="28" rx="6" fill="#0f172a" stroke="#475569"/>
+      <text x="298" y="18.5" text-anchor="middle" fill="#a5b4fc">A2A + doorbell</text>
+
+      <rect x="372" y="0" width="90" height="28" rx="6" fill="#0f172a" stroke="#475569"/>
+      <text x="417" y="18.5" text-anchor="middle" fill="#fbbf24">0700/0600</text>
+    </g>
+  </g>
+
+  <!-- Right topology diagram -->
+  <g transform="translate(615, 42)">
+    <!-- Connector lines -->
+    <g stroke="url(#accent)" stroke-width="2" fill="none" opacity="0.75">
+      <path d="M168 46 C 210 46, 200 128, 240 128"/>
+      <path d="M168 106 C 204 106, 202 128, 240 128"/>
+      <path d="M168 166 C 204 166, 202 128, 240 128"/>
+      <path d="M168 226 C 210 226, 200 128, 240 128"/>
+      <path d="M402 128 L 444 128"/>
+    </g>
+
+    <!-- 4 CLI nodes -->
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="600">
+      <rect x="14" y="24" width="154" height="44" rx="10" fill="#1e293b" stroke="#f97316" stroke-opacity="0.75"/>
+      <circle cx="34" cy="46" r="5" fill="#f97316"/>
+      <text x="48" y="51" fill="#f1f5f9">Claude Code</text>
+
+      <rect x="14" y="84" width="154" height="44" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-opacity="0.75"/>
+      <circle cx="34" cy="106" r="5" fill="#38bdf8"/>
+      <text x="48" y="111" fill="#f1f5f9">Antigravity</text>
+
+      <rect x="14" y="144" width="154" height="44" rx="10" fill="#1e293b" stroke="#34d399" stroke-opacity="0.75"/>
+      <circle cx="34" cy="166" r="5" fill="#34d399"/>
+      <text x="48" y="171" fill="#f1f5f9">Codex CLI</text>
+
+      <rect x="14" y="204" width="154" height="44" rx="10" fill="#1e293b" stroke="#a78bfa" stroke-opacity="0.75"/>
+      <circle cx="34" cy="226" r="5" fill="#a78bfa"/>
+      <text x="48" y="231" fill="#f1f5f9">Gemini CLI</text>
+    </g>
+
+    <!-- Central Hub -->
+    <rect x="240" y="52" width="162" height="152" rx="16" fill="url(#hub)" stroke="url(#accent)" stroke-width="2"/>
+    <text x="321" y="84" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700" fill="#f8fafc">bridge.db</text>
+    <text x="321" y="102" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#64748b">SQLite WAL · 0600</text>
+    <line x1="258" y1="116" x2="384" y2="116" stroke="#334155"/>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#cbd5e1" text-anchor="middle">
+      <text x="321" y="138">MCP stdio server</text>
+      <text x="321" y="158">Scoped mailbox</text>
+      <text x="321" y="178">Quota router</text>
+      <text x="321" y="196" fill="#38bdf8">Prompt hooks</text>
+    </g>
+
+    <!-- Remote A2A node -->
+    <rect x="444" y="76" width="102" height="104" rx="14" fill="#1e293b" stroke="#34d399" stroke-opacity="0.8"/>
+    <text x="495" y="108" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700" fill="#f8fafc">A2A</text>
+    <text x="495" y="128" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#94a3b8">JSON-RPC</text>
+    <text x="495" y="144" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#94a3b8">SSE stream</text>
+    <text x="495" y="160" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#34d399">HMAC bell</text>
+  </g>
+</svg>

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 400" width="920" height="400" role="img" aria-labelledby="demo-title demo-desc">
+  <title id="demo-title">session-bridge CLI workflow demo</title>
+  <desc id="demo-desc">Terminal example showing budget inspection, quota-aware auto-routing, scoped A2A peer pairing, and streaming task updates.</desc>
+  <rect width="920" height="400" rx="14" fill="#0d1117" stroke="#30363d"/>
+
+  <!-- Window chrome -->
+  <rect width="920" height="38" rx="14" fill="#161b22"/>
+  <rect y="24" width="920" height="14" fill="#161b22"/>
+  <circle cx="22" cy="19" r="6" fill="#ff5f56"/>
+  <circle cx="42" cy="19" r="6" fill="#ffbd2e"/>
+  <circle cx="62" cy="19" r="6" fill="#27c93f"/>
+  <text x="460" y="23" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#8b949e">session-bridge — zsh</text>
+
+  <!-- Terminal text -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5">
+    <text x="24" y="68" fill="#58a6ff">$ session-bridge budget</text>
+    <text x="24" y="92" fill="#8b949e">session-bridge budget | checked=2026-12-31T16:00:00Z | low_threshold=20%</text>
+    <text x="24" y="114" fill="#c9d1d9">  claude      <tspan fill="#f85149">[----------]</tspan>   0.0% | status=rate_limited | installed | resets=17:45Z</text>
+    <text x="24" y="136" fill="#c9d1d9">  codex       <tspan fill="#3fb950">[########--]</tspan>  78.0% | status=available    | installed | 5h=78% | week=64%</text>
+    <text x="24" y="158" fill="#c9d1d9">  antigravity <tspan fill="#3fb950">[#########.]</tspan>  91.0% | status=available    | installed | 5h=91% | week=88%</text>
+    <text x="24" y="180" fill="#c9d1d9">  gemini      <tspan fill="#8b949e">[??????????]</tspan>    n/a | status=unknown      | installed</text>
+
+    <text x="24" y="216" fill="#58a6ff">$ session-bridge wake --target auto --policy burn_expiring --prompt "Review PR #42"</text>
+    <text x="24" y="240" fill="#3fb950">  routing: selected=codex | skipped={claude: rate_limited} | reset=soonest</text>
+
+    <text x="24" y="276" fill="#58a6ff">$ session-bridge a2a-pair create ci-bot --targets codex gemini</text>
+    <text x="24" y="300" fill="#d2a8ff">  {"peer_id": "peer-8a1f", "token": "sbp_***", "allow_wake": false}</text>
+
+    <text x="24" y="336" fill="#58a6ff">$ session-bridge a2a-send --url https://host.example.com --to codex --stream --text "Run review"</text>
+    <text x="24" y="358" fill="#8b949e">  data: {"kind": "status-update",   "state": "working",   "final": false}</text>
+    <text x="24" y="378" fill="#3fb950">  data: {"kind": "artifact-update", "name":  "Approved: zero blockers"}  -> completed</text>
+  </g>
+</svg>

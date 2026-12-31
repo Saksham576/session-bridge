@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem("color-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch {}
+  </script>
+  <title>session-bridge | Cross-Agent MCP, Quota Routing &amp; A2A Bridge</title>
+  <meta name="description" content="Zero-dependency Python 3.9+ MCP server, SQLite WAL task ledger, quota router, and A2A gateway connecting Claude Code, Antigravity, Codex CLI, and Gemini CLI.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#main-content">
+        <svg class="brand-mark" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="6" fill="currentColor" opacity="0.14"/>
+          <circle cx="7.5" cy="8.5" r="2" fill="currentColor"/>
+          <circle cx="7.5" cy="15.5" r="2" fill="currentColor"/>
+          <circle cx="16.5" cy="12" r="2.2" fill="currentColor"/>
+          <path d="M9.5 8.5L14.3 11.4M9.5 15.5L14.3 12.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <span>session-bridge</span>
+      </a>
+
+      <nav aria-label="Primary">
+        <ul class="nav-links">
+          <li><a href="#workflows">Workflows</a></li>
+          <li><a href="#architecture">Architecture</a></li>
+          <li><a href="#clients">Clients</a></li>
+          <li><a href="#security">Security</a></li>
+          <li><a href="https://github.com/jordanrburger/session-bridge">GitHub</a></li>
+        </ul>
+      </nav>
+
+      <button type="button" class="theme-toggle" id="theme-toggle">
+        <span class="theme-opt theme-opt-to-dark">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <span class="visually-hidden">Switch to dark theme</span>
+        </span>
+        <span class="theme-opt theme-opt-to-light">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <span class="visually-hidden">Switch to light theme</span>
+        </span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <p class="eyebrow">Pure Python 3.9+ stdlib · Zero runtime dependencies · MIT License</p>
+        <h1 id="main-content" tabindex="-1">One shared bridge for all four coding CLIs</h1>
+        <p class="lead">
+          Connect <strong>Claude Code</strong>, <strong>Antigravity</strong>, <strong>Codex CLI</strong>, and
+          <strong>Gemini CLI</strong> with 25 MCP tools, a SQLite WAL task ledger, honest mailbox wakeups,
+          quota-aware failover, and an A2A 0.3.0 gateway with signed doorbell webhooks.
+        </p>
+
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#workflows">Get started</a>
+          <a class="btn btn-secondary" href="https://github.com/jordanrburger/session-bridge">View on GitHub</a>
+          <a class="btn btn-secondary" href="https://github.com/jordanrburger/session-bridge/blob/main/docs/a2a.md">A2A Guide</a>
+        </div>
+
+        <div class="copyable install-bar">
+          <pre tabindex="0"><code id="hero-install-cmd">uv tool install git+https://github.com/jordanrburger/session-bridge &amp;&amp; session-bridge install</code></pre>
+          <span class="copy">
+            <button type="button" class="copy-button" command="--copy" commandfor="hero-install-cmd" aria-label="Copy install command">
+              <span class="icon icon-copy" aria-hidden="true"></span>
+              <span class="icon icon-check" aria-hidden="true"></span>
+            </button>
+            <span class="tip" role="status"></span>
+          </span>
+        </div>
+
+        <ul class="stat-strip" aria-label="Project highlights">
+          <li><strong>25</strong><span>MCP tools</span></li>
+          <li><strong>0</strong><span>Runtime deps</span></li>
+          <li><strong>4</strong><span>Coding CLIs</span></li>
+          <li><strong>0700/0600</strong><span>Strict file modes</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="workflows">
+      <div class="container">
+        <h2>Interactive workflows</h2>
+        <p class="section-intro">
+          Start locally in under a minute, hand off work without colliding on git worktrees, route around rate limits,
+          or pair remote machines over A2A with scoped bearer tokens.
+        </p>
+
+        <div class="tabs" data-tabs>
+          <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Workflow examples">
+            <button type="button" role="tab" id="tab-quickstart" aria-selected="true" focusgroupstart>Quickstart</button>
+            <button type="button" role="tab" id="tab-handoff" aria-selected="false">4-CLI Handoff</button>
+            <button type="button" role="tab" id="tab-quota" aria-selected="false">Quota Routing</button>
+            <button type="button" role="tab" id="tab-a2a" aria-selected="false">A2A &amp; Doorbell</button>
+          </div>
+
+          <div class="tab-panels">
+            <div role="tabpanel" aria-labelledby="tab-quickstart" tabindex="0">
+              <div class="panel-inner">
+                <p>Install once, then register MCP configs, prompt hooks, and skills for whichever CLIs exist on your machine.</p>
+                <div class="copyable">
+                  <pre tabindex="0"><code id="code-quickstart">pipx install git+https://github.com/jordanrburger/session-bridge
+session-bridge install
+session-bridge doctor
+session-bridge status</code></pre>
+                  <span class="copy">
+                    <button type="button" class="copy-button" command="--copy" commandfor="code-quickstart" aria-label="Copy quickstart commands">
+                      <span class="icon icon-copy" aria-hidden="true"></span>
+                      <span class="icon icon-check" aria-hidden="true"></span>
+                    </button>
+                    <span class="tip" role="status"></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div role="tabpanel" aria-labelledby="tab-handoff" hidden="until-found">
+              <div class="panel-inner">
+                <p>Track ownership in <code>bridge.db</code> and send repo-scoped messages that stay invisible to unrelated projects.</p>
+                <div class="copyable">
+                  <pre tabindex="0"><code id="code-handoff">session-bridge ledger-upsert auth-refactor \
+  --title "Refactor auth" --status needs_review --ball-with claude
+
+session-bridge send --to claude --from antigravity:abc12345 \
+  --workspace /path/to/repo --kind review_request \
+  --task auth-refactor --subject "Ready for review" \
+  --body "All tests pass on feat/auth."
+
+session-bridge wait-inbox --target claude --session def67890 --standby</code></pre>
+                  <span class="copy">
+                    <button type="button" class="copy-button" command="--copy" commandfor="code-handoff" aria-label="Copy handoff commands">
+                      <span class="icon icon-copy" aria-hidden="true"></span>
+                      <span class="icon icon-check" aria-hidden="true"></span>
+                    </button>
+                    <span class="tip" role="status"></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div role="tabpanel" aria-labelledby="tab-quota" hidden="until-found">
+              <div class="panel-inner">
+                <p>Check remaining 5-hour and weekly windows across installed CLIs, then let the router pick or fail over automatically.</p>
+                <div class="copyable">
+                  <pre tabindex="0"><code id="code-quota">session-bridge budget
+session-bridge route --policy burn_expiring
+session-bridge wake --target auto --policy burn_expiring --prompt "Review PR #42"
+session-bridge wake --target claude --failover --policy most_headroom --prompt "Run tests"
+session-bridge report-limit claude --reset-in 1800 --note "5h window hit"</code></pre>
+                  <span class="copy">
+                    <button type="button" class="copy-button" command="--copy" commandfor="code-quota" aria-label="Copy quota routing commands">
+                      <span class="icon icon-copy" aria-hidden="true"></span>
+                      <span class="icon icon-check" aria-hidden="true"></span>
+                    </button>
+                    <span class="tip" role="status"></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div role="tabpanel" aria-labelledby="tab-a2a" hidden="until-found">
+              <div class="panel-inner">
+                <p>Pair peers with SHA-256-hashed bearer tokens, stream SSE updates, and emit HMAC-SHA256 signed doorbell webhooks.</p>
+                <div class="copyable">
+                  <pre tabindex="0"><code id="code-a2a">session-bridge a2a-pair create laptop --allow-wake \
+  --targets codex gemini \
+  --doorbell-url https://laptop.example.com/doorbell
+
+session-bridge a2a-serve --host 127.0.0.1 --port 8765 \
+  --allow-wake --allow-push --public-url https://bridge.example.com
+
+session-bridge a2a-send --url http://127.0.0.1:8765 --to auto \
+  --policy burn_expiring --failover --stream --text "Review PR #42"</code></pre>
+                  <span class="copy">
+                    <button type="button" class="copy-button" command="--copy" commandfor="code-a2a" aria-label="Copy A2A and doorbell commands">
+                      <span class="icon icon-copy" aria-hidden="true"></span>
+                      <span class="icon icon-check" aria-hidden="true"></span>
+                    </button>
+                    <span class="tip" role="status"></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="architecture">
+      <div class="container">
+        <h2>How it fits together</h2>
+        <figure class="arch-figure">
+          <svg class="arch-svg" viewBox="0 0 880 260" role="img" aria-label="Architecture diagram showing Claude Code, Antigravity, Codex CLI, and Gemini CLI connecting to bridge.db via the MCP server, prompt hooks, and quota router, and to remote A2A peers via JSON-RPC, SSE, and signed doorbell webhooks.">
+            <g class="arch-lines" stroke-width="2" fill="none">
+              <path d="M190 42 C245 42, 240 130, 310 130"/>
+              <path d="M190 98 C240 98, 245 130, 310 130"/>
+              <path d="M190 156 C240 156, 245 130, 310 130"/>
+              <path d="M190 212 C245 212, 240 130, 310 130"/>
+              <path d="M550 130 L640 130"/>
+            </g>
+
+            <g class="arch-node">
+              <rect x="20" y="20" width="170" height="44" rx="10"/>
+              <text x="105" y="47" text-anchor="middle">Claude Code</text>
+            </g>
+            <g class="arch-node">
+              <rect x="20" y="76" width="170" height="44" rx="10"/>
+              <text x="105" y="103" text-anchor="middle">Antigravity</text>
+            </g>
+            <g class="arch-node">
+              <rect x="20" y="134" width="170" height="44" rx="10"/>
+              <text x="105" y="161" text-anchor="middle">Codex CLI</text>
+            </g>
+            <g class="arch-node">
+              <rect x="20" y="190" width="170" height="44" rx="10"/>
+              <text x="105" y="217" text-anchor="middle">Gemini CLI</text>
+            </g>
+
+            <g class="arch-hub">
+              <rect x="310" y="34" width="240" height="192" rx="14"/>
+              <text x="430" y="68" text-anchor="middle" class="hub-title">session-bridge core</text>
+              <text x="430" y="96" text-anchor="middle">SQLite WAL ledger (0600)</text>
+              <text x="430" y="122" text-anchor="middle">MCP stdio server (25 tools)</text>
+              <text x="430" y="148" text-anchor="middle">Direct &amp; repo-scoped hooks</text>
+              <text x="430" y="174" text-anchor="middle">Quota router &amp; failover</text>
+              <text x="430" y="200" text-anchor="middle">Honest live_wakeup tracking</text>
+            </g>
+
+            <g class="arch-node">
+              <rect x="640" y="64" width="220" height="132" rx="14"/>
+              <text x="750" y="100" text-anchor="middle" class="hub-title">A2A 0.3.0 Gateway</text>
+              <text x="750" y="126" text-anchor="middle">Scoped peer tokens (a2a-pair)</text>
+              <text x="750" y="150" text-anchor="middle">SSE streaming + cancel mirror</text>
+              <text x="750" y="174" text-anchor="middle">HMAC-SHA256 doorbell hooks</text>
+            </g>
+          </svg>
+          <figcaption>
+            Everything runs locally on Python 3.9+ standard library modules with zero external runtime packages.
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="clients">
+      <div class="container">
+        <h2>Supported CLIs</h2>
+        <div class="table-wrap">
+          <table>
+            <caption>Capabilities registered automatically by <code>session-bridge install</code></caption>
+            <thead>
+              <tr>
+                <th scope="col">Client</th>
+                <th scope="col">Session Adapter</th>
+                <th scope="col">MCP Config</th>
+                <th scope="col">Prompt Hooks</th>
+                <th scope="col">Quota Telemetry</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Claude Code</th>
+                <td>List, read, search</td>
+                <td><code>~/.claude.json</code></td>
+                <td><code>SessionStart</code>, <code>UserPromptSubmit</code></td>
+                <td>Transcript limit detection + cooldowns</td>
+              </tr>
+              <tr>
+                <th scope="row">Antigravity</th>
+                <td>List, read, search</td>
+                <td><code>~/.gemini/config/mcp_config.json</code></td>
+                <td><code>SessionStart</code>, <code>PreInvocation</code></td>
+                <td><code>agy usage --json</code> (5h &amp; weekly)</td>
+              </tr>
+              <tr>
+                <th scope="row">Codex CLI</th>
+                <td>List, read, search</td>
+                <td><code>~/.codex/config.toml</code></td>
+                <td>Not supported by client</td>
+                <td><code>rate_limits</code> in session JSONL</td>
+              </tr>
+              <tr>
+                <th scope="row">Gemini CLI</th>
+                <td>List, read, search</td>
+                <td><code>~/.gemini/settings.json</code></td>
+                <td><code>SessionStart</code>, <code>BeforeAgent</code></td>
+                <td>Exhaustion signals + daily estimate</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="security">
+      <div class="container">
+        <h2>Security &amp; trust defaults</h2>
+        <ul class="feature-grid">
+          <li>
+            <h3>Canonical path confinement</h3>
+            <p>Every transcript, artifact, side-note, and project-root read resolves symlinks and rejects escapes outside canonical CLI directories.</p>
+          </li>
+          <li>
+            <h3>Strict file permissions</h3>
+            <p><code>~/.local/share/session-bridge</code> is enforced as <code>0700</code>, and <code>bridge.db</code>, <code>-wal</code>, <code>-shm</code>, and <code>LEDGER.md</code> are enforced as <code>0600</code>.</p>
+          </li>
+          <li>
+            <h3>Scoped A2A peer pairing</h3>
+            <p><code>a2a-pair</code> stores only SHA-256 hashes, enforces per-peer target allowlists and <code>allow_wake</code> gates, and redacts unauthenticated Agent Cards.</p>
+          </li>
+          <li>
+            <h3>Untrusted-peer framing</h3>
+            <p>Inbound A2A wake prompts carry explicit external-context framing so remote messages are never treated as privileged local commands.</p>
+          </li>
+        </ul>
+
+        <div class="cta-box">
+          <h2>Ready to contribute?</h2>
+          <p>
+            Pick up an open starter issue — docs, validation bugs, and small enhancements are labeled and ready to claim.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/jordanrburger/session-bridge/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">Browse good first issues</a>
+            <a class="btn btn-secondary" href="https://github.com/jordanrburger/session-bridge/blob/main/CONTRIBUTING.md">Read CONTRIBUTING.md</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>MIT Licensed · Built with pure Python 3.9+ stdlib.</p>
+      <ul class="footer-links">
+        <li><a href="https://github.com/jordanrburger/session-bridge/blob/main/docs/quota-routing.md">Quota Routing</a></li>
+        <li><a href="https://github.com/jordanrburger/session-bridge/blob/main/docs/a2a.md">A2A Guide</a></li>
+        <li><a href="https://github.com/jordanrburger/session-bridge/blob/main/SECURITY.md">Security</a></li>
+        <li><a href="https://github.com/jordanrburger/session-bridge/blob/main/CHANGELOG.md">Changelog</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
