@@ -9,11 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Scoped A2A peer pairing (`session-bridge a2a-pair create | list | revoke`) with
+  SHA-256-hashed bearer tokens, `allowed_targets`, per-peer `allow_wake`
+  enforcement, redacted unauthenticated Agent Cards, `--public-url`, untrusted
+  remote context framing, quota routing (`routing_policy`, `failover`) on A2A
+  wake, signed HMAC-SHA256 doorbell webhooks (`--allow-push`), SSE client
+  streaming (`a2a-send --stream`), and `a2a-cancel --mirror` / `a2a_cancel_task`
+  (25 MCP tools total).
 - Experimental A2A support: an inbound gateway (`a2a-serve`, Agent Card at
   `/.well-known/agent-card.json`, JSON-RPC `message/send`, SSE `message/stream`,
   `tasks/get`, `tasks/cancel`, `tasks/list`) and outbound MCP client tools
-  (`a2a_discover`, `a2a_send_task`, `a2a_get_task`) that mirror remote task
-  progress into the local ledger.
+  (`a2a_discover`, `a2a_send_task`, `a2a_get_task`, `a2a_cancel_task`) that
+  mirror remote task progress into the local ledger.
 - Quota telemetry, auto-routing, and rate-limit failover across connected
   coding CLIs (`bridge_get_budgets`, `bridge_report_limit`, `bridge_route_task`).
 - App surface-aware wake modes and the `agy-dispatcher` wake-request dispatcher

@@ -12,11 +12,12 @@ session-bridge speaks A2A in both directions:
    methods (`message/send`, `message/stream`, `tasks/get`, `tasks/cancel`,
    `tasks/list`) over HTTP. Remote agents can delegate work to your local
    coding agents and poll for the result.
-2. **Outbound** — the CLI commands `a2a-card`, `a2a-send`, and `a2a-get`,
-   and the MCP tools `a2a_discover`, `a2a_send_task`, and `a2a_get_task`,
-   let you (or a connected coding agent) discover an external A2A agent,
-   delegate a task to it, and mirror its progress back into your local
-   `bridge.db`.
+2. **Outbound** — the CLI commands `a2a-card`, `a2a-send` (including `--stream`),
+   `a2a-get`, and `a2a-cancel`, and the MCP tools `a2a_discover`,
+   `a2a_send_task`, `a2a_get_task`, and `a2a_cancel_task`, let you (or a
+   connected coding agent) discover an external A2A agent, delegate a task
+   to it, stream or poll progress, cancel it, and mirror state back into your
+   local `bridge.db`.
 
 This walkthrough starts a gateway, discovers it, delegates a task three
 ways (raw HTTP/SSE, CLI, MCP), and explains how A2A task states map to
@@ -55,13 +56,62 @@ Authorization: Bearer <replace-with-a-long-random-token>
 Two caveats worth knowing:
 
 - The Agent Card and `/health` endpoints are `GET`s and are served without
-  authentication (the card advertises the `bearerAuth` scheme when a token
-  is set, but fetching the card itself does not require it). The card
-  includes which local clients were detected and how many watchers and
-  dispatchers are active, so treat the gateway port as sensitive even
-  though task submission requires the token.
+  authentication (the card advertises the `bearerAuth` scheme when auth is
+  configured). When auth is enabled (via admin token or paired peers),
+  unauthenticated Agent Cards **redact** host details (`detectedClients`,
+  `activeWatchers`, `activeDispatchers`, `allowWake`, `allowPush`) and set
+  `"redacted": true`. Present `Authorization: Bearer <token>` to reveal them,
+  or pass `--public-card-details` to opt out of redaction.
 - A token does not encrypt traffic. If you bind beyond loopback, put the
-  gateway behind TLS or a private network rather than exposing plain HTTP.
+  gateway behind TLS or a private network rather than exposing plain HTTP,
+  and pass `--public-url https://your-host.example.com` so the Agent Card
+  advertises the external URL instead of `http://127.0.0.1:<port>/`.
+
+### Scoped peer pairing (`a2a-pair`)
+
+Instead of sharing a single global admin token across every caller, issue
+per-peer scoped tokens stored only as SHA-256 hashes in `bridge.db`:
+
+```bash
+# Create a restricted peer (no wake permission, only codex/gemini targets)
+session-bridge a2a-pair create ci-bot --targets codex gemini
+
+# Create a peer with wake permission and a signed doorbell webhook
+session-bridge a2a-pair create laptop --allow-wake \
+  --doorbell-url https://laptop.example.com/doorbell
+
+# Inspect active peers (tokens and secrets are never listed)
+session-bridge a2a-pair list
+
+# Immediately revoke access (subsequent requests get 401 Unauthorized)
+session-bridge a2a-pair revoke ci-bot
+```
+
+Once at least one active paired peer exists, the gateway enforces bearer
+authentication even when no global `SESSION_BRIDGE_A2A_TOKEN` is set.
+Paired non-admin callers cannot spoof `sender` (it is forced to
+`a2a-peer:<name>`), cannot target roles outside `allowed_targets`
+(returns JSON-RPC `-32003`), and cannot trigger `wake_peer` unless both
+the server (`--allow-wake`) and the peer (`--allow-wake`) grant it.
+
+### Signed doorbell webhooks (`--allow-push`)
+
+For async notifications without keeping an SSE stream open, start the
+gateway with `--allow-push`. When a task is sent with a
+`pushNotificationConfig.url` (or `doorbell_url`, or a paired peer's default
+`--doorbell-url`), the gateway POSTs `{"event": "a2a.task.update", ...}`
+once a reply arrives or the task completes/cancels. Non-loopback doorbell
+URLs must use `https://`. When a peer has a `doorbell_secret`, the payload
+is signed with HMAC-SHA256 in the `X-Session-Bridge-Signature: sha256=...`
+header.
+
+### Untrusted-peer prompt boundary
+
+When an inbound A2A request triggers a local `wake_peer` call, the wake
+prompt is prefixed with an explicit untrusted-context warning and response
+metadata sets `"trust_boundary": "untrusted_remote_context"`, reminding the
+receiving agent to treat remote messages as external input rather than
+privileged local commands.
 
 ### Optional: allow remote wake triggers
 
@@ -144,6 +194,8 @@ routing; the fields the gateway reads are:
 | `worktree` / `branch` / `commit_sha` | Ledger context for the task | — |
 | `wake` | Ask the gateway to wake the target peer | `false` |
 | `wake_mode` / `blind` / `model` / `workspace` | Wake options (only with `--allow-wake`) | `auto` / `false` / — / — |
+| `routing_policy` / `failover` / `exclude` | Quota-aware routing and failover when waking | `most_headroom` / `false` / `[]` |
+| `doorbell_url` / `doorbell_token` | Push webhook URL & bearer token (only with `--allow-push`; also accepted in `params.configuration.pushNotificationConfig`) | — |
 
 The returned task object has `id` and `contextId` set to the task slug, a
 `status.state` (see [state mapping](#6-how-a2a-states-map-to-bridgedb-statuses)),
@@ -232,8 +284,14 @@ session-bridge a2a-card --url http://127.0.0.1:8765
 session-bridge a2a-send --url http://127.0.0.1:8765 --to antigravity \
   --text "Review the latest changes and reply with your verdict." --mirror
 
-# Poll it later (use the task id from the a2a-send result)
+# Stream SSE updates live until a reply arrives
+session-bridge a2a-send --url http://127.0.0.1:8765 --to auto \
+  --policy burn_expiring --failover --wake --stream \
+  --text "Review the latest changes and reply with your verdict."
+
+# Poll or cancel it later (use the task id from the a2a-send result)
 session-bridge a2a-get --url http://127.0.0.1:8765 <task-id> --mirror
+session-bridge a2a-cancel --url http://127.0.0.1:8765 <task-id> --mirror
 ```
 
 With `--mirror`, the remote task is mirrored into your local ledger: its
@@ -248,9 +306,10 @@ Connected coding agents get the same outbound flow as MCP tools:
 
 | Tool | Purpose |
 | :--- | :--- |
-| `a2a_discover` | Fetch and summarize a remote Agent Card (name, protocol version, streaming support, whether auth is required, advertised skills). |
-| `a2a_send_task` | Delegate a task to a remote A2A endpoint and mirror it into local `bridge.db`. |
+| `a2a_discover` | Fetch and summarize a remote Agent Card (name, protocol version, streaming & push support, auth requirements, advertised skills; supports optional `auth_env_var`). |
+| `a2a_send_task` | Delegate a task to a remote A2A endpoint (supports `routing_policy`, `failover`, `doorbell_url`) and mirror it into local `bridge.db`. |
 | `a2a_get_task` | Poll a remote task's state/artifacts and update the local mirror. |
+| `a2a_cancel_task` | Cancel a remote task via `tasks/cancel` and mirror the canceled state into local `bridge.db`. |
 
 A typical agent flow is: `a2a_discover` the endpoint, `a2a_send_task` with
 the task text and target, then `a2a_get_task` with the returned task id

@@ -78,7 +78,7 @@ def test_mcp_initialize_list_and_tools_newline(tmp_home) -> None:
     assert len(resps) == 6
     assert resps[0]["result"]["serverInfo"]["name"] == "session-bridge"
     tool_names = {t["name"] for t in resps[2]["result"]["tools"]}
-    assert len(tool_names) == 24
+    assert len(tool_names) == 25
     assert {
         "list_codex_sessions",
         "read_gemini_session",
@@ -90,6 +90,7 @@ def test_mcp_initialize_list_and_tools_newline(tmp_home) -> None:
         "a2a_discover",
         "a2a_send_task",
         "a2a_get_task",
+        "a2a_cancel_task",
     } <= tool_names
 
     codex_out = json.loads(resps[3]["result"]["content"][0]["text"])
@@ -223,6 +224,7 @@ def test_mcp_outbound_a2a_tools(tmp_home, monkeypatch) -> None:
             {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "a2a_discover", "arguments": {"url": "http://127.0.0.1:8765"}}},
             {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "a2a_send_task", "arguments": {"url": "http://127.0.0.1:8765", "text": "Inspect logs", "task_slug": "mcp-a2a-1"}}},
             {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "a2a_get_task", "arguments": {"url": "http://127.0.0.1:8765", "task_id": "mcp-a2a-1"}}},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "a2a_cancel_task", "arguments": {"url": "http://127.0.0.1:8765", "task_id": "mcp-a2a-1"}}},
         ],
         home=tmp_home["home"],
         data_dir=tmp_home["data_dir"],
@@ -230,9 +232,12 @@ def test_mcp_outbound_a2a_tools(tmp_home, monkeypatch) -> None:
     disc = json.loads(resps[0]["result"]["content"][0]["text"])
     sent = json.loads(resps[1]["result"]["content"][0]["text"])
     got = json.loads(resps[2]["result"]["content"][0]["text"])
+    canceled = json.loads(resps[3]["result"]["content"][0]["text"])
     assert disc["name"] == "session-bridge"
     assert sent["mirrored_task"]["slug"] == "mcp-a2a-1"
     assert got["state"] == "working"
+    assert canceled["state"] == "canceled"
+    assert canceled["mirrored_task"]["status"] == "done"
 
 
 def test_mcp_tools_list_reflects_extra_ball_with(tmp_home, monkeypatch) -> None:

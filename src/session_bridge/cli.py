@@ -402,13 +402,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_a2a_s.add_argument("--host", default="127.0.0.1")
     p_a2a_s.add_argument("--port", type=_a2a_port, default=8765)
     p_a2a_s.add_argument("--auth-token", default="", help="Bearer token (or set SESSION_BRIDGE_A2A_TOKEN).")
+    p_a2a_s.add_argument("--public-url", default="", help="Advertised public base URL in the Agent Card.")
     p_a2a_s.add_argument("--stream-timeout", type=float, default=300.0)
     p_a2a_s.add_argument("--allow-wake", action="store_true", help="Allow A2A clients to trigger wake_peer.")
+    p_a2a_s.add_argument("--allow-push", action="store_true", help="Enable signed doorbell push notification webhooks.")
+    p_a2a_s.add_argument("--public-card-details", action="store_true", help="Expose client/watcher counts on unauthenticated Agent Cards.")
 
     p_a2a_c = sub.add_parser("a2a-card", help="Fetch /.well-known/agent-card.json from an A2A endpoint.")
     p_a2a_c.add_argument("--url", default="http://127.0.0.1:8765")
+    p_a2a_c.add_argument("--auth-token", default="")
+    p_a2a_c.add_argument("--auth-env", default="", help="Env var name containing bearer token.")
 
-    p_a2a_send = sub.add_parser("a2a-send", help="Send an A2A message/send request.")
+    p_a2a_send = sub.add_parser("a2a-send", help="Send an A2A message/send or message/stream request.")
     p_a2a_send.add_argument("--url", default="http://127.0.0.1:8765")
     p_a2a_send.add_argument("--to", default="antigravity")
     p_a2a_send.add_argument("--text", required=True)
@@ -417,7 +422,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_a2a_send.add_argument("--kind", default="handoff", choices=list(ledger.VALID_MESSAGE_KINDS))
     p_a2a_send.add_argument("--wake", action="store_true")
     p_a2a_send.add_argument("--wake-mode", default="auto", choices=list(wake.VALID_WAKE_MODES))
+    p_a2a_send.add_argument("--policy", default="most_headroom", choices=list(quota.VALID_ROUTING_POLICIES))
+    p_a2a_send.add_argument("--failover", action="store_true", help="Allow remote wake failover across CLIs.")
     p_a2a_send.add_argument("--blind", action="store_true")
+    p_a2a_send.add_argument("--stream", action="store_true", help="Stream SSE events via message/stream.")
+    p_a2a_send.add_argument("--doorbell-url", default="", help="Webhook URL for signed task-update doorbell.")
+    p_a2a_send.add_argument("--doorbell-token", default="", help="Optional bearer token for the doorbell webhook.")
     p_a2a_send.add_argument("--auth-token", default="")
     p_a2a_send.add_argument("--auth-env", default="", help="Env var name containing bearer token.")
     p_a2a_send.add_argument("--mirror", action="store_true", help="Mirror remote task into local bridge.db.")
@@ -433,6 +443,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_a2a_can.add_argument("task_id")
     p_a2a_can.add_argument("--url", default="http://127.0.0.1:8765")
     p_a2a_can.add_argument("--auth-token", default="")
+    p_a2a_can.add_argument("--auth-env", default="", help="Env var name containing bearer token.")
+    p_a2a_can.add_argument("--mirror", action="store_true", help="Mirror cancellation into local bridge.db.")
+
+    p_a2a_pair = sub.add_parser("a2a-pair", help="Manage scoped A2A peer pairing tokens.")
+    pair_sub = p_a2a_pair.add_subparsers(dest="pair_cmd", required=True)
+    p_pair_create = pair_sub.add_parser("create", help="Create a paired peer token.")
+    p_pair_create.add_argument("name")
+    p_pair_create.add_argument("--allow-wake", action="store_true", help="Allow this peer to trigger wake_peer.")
+    p_pair_create.add_argument("--targets", nargs="*", default=None, help="Restrict peer to specific target roles.")
+    p_pair_create.add_argument("--doorbell-url", default="", help="Default signed webhook URL for this peer.")
+    p_pair_create.add_argument("--doorbell-secret", default="", help="Optional HMAC secret for doorbell webhooks.")
+    p_pair_create.add_argument("--json", action="store_true", help="Output JSON.")
+    p_pair_list = pair_sub.add_parser("list", help="List paired peers.")
+    p_pair_list.add_argument("--all", action="store_true", help="Include revoked peers.")
+    p_pair_list.add_argument("--json", action="store_true", help="Output JSON.")
+    p_pair_rev = pair_sub.add_parser("revoke", help="Revoke a paired peer by ID or name.")
+    p_pair_rev.add_argument("peer")
+    p_pair_rev.add_argument("--json", action="store_true", help="Output JSON.")
 
     return parser
 
@@ -661,13 +689,44 @@ def main(argv: Optional[List[str]] = None) -> int:
             host=ns.host,
             port=ns.port,
             auth_token=ns.auth_token,
+            public_url=ns.public_url,
             allow_wake=ns.allow_wake,
+            allow_push=ns.allow_push,
+            public_card_details=ns.public_card_details,
             stream_timeout=ns.stream_timeout,
         )
     elif ns.cmd == "a2a-card":
-        print(json.dumps(a2a.discover_a2a_agent(ns.url), indent=2))
+        print(
+            json.dumps(
+                a2a.discover_a2a_agent(
+                    ns.url,
+                    auth_token=ns.auth_token,
+                    auth_env_var=ns.auth_env,
+                ),
+                indent=2,
+            )
+        )
     elif ns.cmd == "a2a-send":
-        if ns.mirror or ns.auth_env:
+        if ns.stream:
+            for event in a2a.stream_a2a_message(
+                ns.url,
+                ns.text,
+                task_id=ns.task,
+                target=ns.to,
+                kind=ns.kind,
+                subject=ns.subject,
+                wake_peer=ns.wake,
+                wake_mode=ns.wake_mode,
+                blind=ns.blind,
+                routing_policy=ns.policy,
+                failover=ns.failover,
+                doorbell_url=ns.doorbell_url,
+                doorbell_token=ns.doorbell_token,
+                auth_token=ns.auth_token,
+                auth_env_var=ns.auth_env,
+            ):
+                print(json.dumps(event))
+        elif ns.mirror or ns.auth_env:
             res = a2a.delegate_a2a_task(
                 ns.url,
                 ns.text,
@@ -678,10 +737,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                 wake_peer=ns.wake,
                 wake_mode=ns.wake_mode,
                 blind=ns.blind,
+                routing_policy=ns.policy,
+                failover=ns.failover,
+                doorbell_url=ns.doorbell_url,
+                doorbell_token=ns.doorbell_token,
                 auth_token=ns.auth_token,
                 auth_env_var=ns.auth_env,
                 mirror_to_ledger=ns.mirror,
             )
+            print(json.dumps(res, indent=2))
         else:
             res = a2a.send_a2a_message(
                 ns.url,
@@ -693,9 +757,13 @@ def main(argv: Optional[List[str]] = None) -> int:
                 wake_peer=ns.wake,
                 wake_mode=ns.wake_mode,
                 blind=ns.blind,
+                routing_policy=ns.policy,
+                failover=ns.failover,
+                doorbell_url=ns.doorbell_url,
+                doorbell_token=ns.doorbell_token,
                 auth_token=ns.auth_token,
             )
-        print(json.dumps(res, indent=2))
+            print(json.dumps(res, indent=2))
     elif ns.cmd == "a2a-get":
         if ns.mirror or ns.auth_env:
             res = a2a.poll_a2a_task(
@@ -709,6 +777,44 @@ def main(argv: Optional[List[str]] = None) -> int:
             res = a2a.get_a2a_task(ns.url, ns.task_id, auth_token=ns.auth_token)
         print(json.dumps(res, indent=2))
     elif ns.cmd == "a2a-cancel":
-        print(json.dumps(a2a.cancel_a2a_task(ns.url, ns.task_id, auth_token=ns.auth_token), indent=2))
+        if ns.mirror or ns.auth_env:
+            res = a2a.cancel_remote_a2a_task(
+                ns.url,
+                ns.task_id,
+                auth_token=ns.auth_token,
+                auth_env_var=ns.auth_env,
+                mirror_to_ledger=ns.mirror,
+            )
+        else:
+            res = a2a.cancel_a2a_task(ns.url, ns.task_id, auth_token=ns.auth_token)
+        print(json.dumps(res, indent=2))
+    elif ns.cmd == "a2a-pair":
+        if ns.pair_cmd == "create":
+            peer = ledger.create_a2a_peer(
+                ns.name,
+                allow_wake=ns.allow_wake,
+                allowed_targets=ns.targets,
+                doorbell_url=ns.doorbell_url,
+                doorbell_secret=ns.doorbell_secret,
+            )
+            print(json.dumps(peer, indent=2))
+        elif ns.pair_cmd == "list":
+            res = ledger.list_a2a_peers(include_revoked=ns.all)
+            if ns.json:
+                print(json.dumps(res, indent=2))
+            else:
+                peers = res["peers"]
+                if not peers:
+                    print("No paired A2A peers.")
+                for p in peers:
+                    t_str = ",".join(p["allowed_targets"]) or "any"
+                    state = "revoked" if p["revoked_at"] else "active"
+                    print(
+                        f"- {p['peer_id']} ({p['name']}) [{state}] prefix={p['token_prefix']} "
+                        f"allow_wake={p['allow_wake']} targets={t_str}"
+                    )
+        elif ns.pair_cmd == "revoke":
+            res = ledger.revoke_a2a_peer(ns.peer)
+            print(json.dumps(res, indent=2))
 
     return 0

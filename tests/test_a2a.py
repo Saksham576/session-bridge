@@ -100,11 +100,15 @@ def test_agent_card_and_auth_guards(tmp_home) -> None:
     assert svc.authorize("Bearer wrong") is False
     assert svc.authorize("Bearer secret-token") is True
 
-    card = svc.agent_card()
-    assert card["name"] == "session-bridge"
-    assert card["capabilities"]["streaming"] is True
-    assert "bearerAuth" in card["securitySchemes"]
-    assert card["extensions"]["sessionBridge"]["allowWake"] is False
+    card_unauth = svc.agent_card()
+    assert card_unauth["name"] == "session-bridge"
+    assert card_unauth["capabilities"]["streaming"] is True
+    assert "bearerAuth" in card_unauth["securitySchemes"]
+    assert card_unauth["extensions"]["sessionBridge"]["redacted"] is True
+    assert "allowWake" not in card_unauth["extensions"]["sessionBridge"]
+
+    card_auth = svc.agent_card(authenticated=True)
+    assert card_auth["extensions"]["sessionBridge"]["allowWake"] is False
 
 
 def test_a2a_send_get_reply_and_cancel(tmp_home) -> None:

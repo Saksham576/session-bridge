@@ -10,11 +10,16 @@ Python 3.9+ stdlib only.
 from __future__ import annotations
 
 import datetime
+import hashlib
+import hmac
+import json
 import math
 import os
+import secrets
 import signal
 import sqlite3
 import time
+import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -126,6 +131,20 @@ CREATE TABLE IF NOT EXISTS agent_quotas (
     source TEXT NOT NULL DEFAULT 'manual',
     note TEXT NOT NULL DEFAULT '',
     updated_at REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS a2a_peers (
+    peer_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    token_prefix TEXT NOT NULL,
+    allow_wake INTEGER NOT NULL DEFAULT 0,
+    allowed_targets TEXT NOT NULL DEFAULT '',
+    doorbell_url TEXT NOT NULL DEFAULT '',
+    doorbell_secret TEXT NOT NULL DEFAULT '',
+    revoked_at TEXT,
+    created_at TEXT NOT NULL,
+    last_seen_at TEXT
 );
 """
 
@@ -1459,3 +1478,228 @@ def wait_for_inbox(
                 signal.signal(signal.SIGTERM, prev_term)
             except (ValueError, OSError):
                 pass
+
+
+# ---------------------------------------------------------------------------
+# Scoped A2A Peer Pairing (bot2bot-inspired mutual-consent tokens)
+# ---------------------------------------------------------------------------
+
+
+def _hash_peer_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.strip().encode("utf-8")).hexdigest()
+
+
+def _parse_allowed_targets(raw: str) -> List[str]:
+    clean = (raw or "").strip()
+    if not clean:
+        return []
+    try:
+        parsed = json.loads(clean)
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(parsed, list):
+        return []
+    return [str(item).strip().lower() for item in parsed if str(item).strip()]
+
+
+def _format_a2a_peer(row: sqlite3.Row, *, include_secrets: bool = False) -> Dict[str, Any]:
+    out: Dict[str, Any] = {
+        "peer_id": row["peer_id"],
+        "name": row["name"],
+        "token_prefix": row["token_prefix"],
+        "allow_wake": bool(row["allow_wake"]),
+        "allowed_targets": _parse_allowed_targets(row["allowed_targets"]),
+        "doorbell_url": row["doorbell_url"],
+        "has_doorbell_secret": bool(row["doorbell_secret"]),
+        "revoked_at": row["revoked_at"],
+        "created_at": row["created_at"],
+        "last_seen_at": row["last_seen_at"],
+    }
+    if include_secrets:
+        out["doorbell_secret"] = row["doorbell_secret"]
+    return out
+
+
+def _validate_peer_doorbell_url(url: str) -> str:
+    clean = (url or "").strip()
+    if not clean:
+        return ""
+    parsed = urllib.parse.urlparse(clean)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        raise ValueError(f"doorbell_url must use http:// or https:// with a valid host, got {url!r}")
+    return clean
+
+
+def create_a2a_peer(
+    name: str,
+    *,
+    allow_wake: bool = False,
+    allowed_targets: Optional[Sequence[str]] = None,
+    doorbell_url: str = "",
+    doorbell_secret: str = "",
+    peer_id: str = "",
+    data_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Create a paired A2A peer with a scoped, SHA-256-hashed bearer token."""
+    clean_name = (name or "").strip()
+    if not clean_name:
+        raise ValueError("Peer name must be non-empty.")
+
+    targets_list: List[str] = []
+    if allowed_targets is not None:
+        seen = set()
+        for item in allowed_targets:
+            t = str(item or "").strip().lower()
+            if not t:
+                continue
+            if t not in seen:
+                seen.add(t)
+                targets_list.append(t)
+
+    clean_doorbell = _validate_peer_doorbell_url(doorbell_url)
+    clean_secret = (doorbell_secret or "").strip()
+    if clean_doorbell and not clean_secret:
+        clean_secret = f"sbd_{secrets.token_urlsafe(24)}"
+
+    clean_peer_id = (peer_id or "").strip() or f"peer-{secrets.token_hex(4)}"
+    raw_token = f"sbp_{secrets.token_urlsafe(32)}"
+    token_hash = _hash_peer_token(raw_token)
+    token_prefix = raw_token[:12]
+    now = _now_iso()
+
+    conn, base, db_path, _ = _connect(data_dir)
+    try:
+        conn.execute(
+            """
+            INSERT INTO a2a_peers (
+                peer_id, name, token_hash, token_prefix, allow_wake,
+                allowed_targets, doorbell_url, doorbell_secret, revoked_at,
+                created_at, last_seen_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL)
+            """,
+            (
+                clean_peer_id,
+                clean_name,
+                token_hash,
+                token_prefix,
+                1 if allow_wake else 0,
+                json.dumps(targets_list) if targets_list else "",
+                clean_doorbell,
+                clean_secret,
+                now,
+            ),
+        )
+        _commit_and_secure(conn, base, db_path)
+        row = conn.execute("SELECT * FROM a2a_peers WHERE peer_id = ?", (clean_peer_id,)).fetchone()
+        assert row is not None
+        out = _format_a2a_peer(row, include_secrets=False)
+        out["token"] = raw_token
+        if clean_doorbell:
+            out["doorbell_secret"] = clean_secret
+        return out
+    finally:
+        conn.close()
+
+
+def list_a2a_peers(
+    *,
+    include_revoked: bool = False,
+    data_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """List paired A2A peers without exposing token hashes or doorbell secrets."""
+    _, db_path, _ = _resolve_storage(data_dir)
+    if not db_path.is_file():
+        return {"peers": []}
+    conn, _, _, _ = _connect(data_dir)
+    try:
+        if include_revoked:
+            rows = conn.execute("SELECT * FROM a2a_peers ORDER BY created_at DESC").fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM a2a_peers WHERE revoked_at IS NULL ORDER BY created_at DESC"
+            ).fetchall()
+        return {"peers": [_format_a2a_peer(r, include_secrets=False) for r in rows]}
+    finally:
+        conn.close()
+
+
+def count_active_a2a_peers(*, data_dir: Optional[Path] = None) -> int:
+    """Return the count of non-revoked paired A2A peers without creating bridge.db."""
+    _, db_path, _ = _resolve_storage(data_dir)
+    if not db_path.is_file():
+        return 0
+    conn, _, _, _ = _connect(data_dir)
+    try:
+        row = conn.execute("SELECT COUNT(*) FROM a2a_peers WHERE revoked_at IS NULL").fetchone()
+        return int(row[0]) if row else 0
+    finally:
+        conn.close()
+
+
+def authenticate_a2a_peer(
+    token: str,
+    *,
+    data_dir: Optional[Path] = None,
+) -> Optional[Dict[str, Any]]:
+    """Verify a raw peer bearer token against active ``a2a_peers`` rows."""
+    clean = (token or "").strip()
+    if not clean:
+        return None
+    _, db_path, _ = _resolve_storage(data_dir)
+    if not db_path.is_file():
+        return None
+    presented_hash = _hash_peer_token(clean)
+    conn, base, db_path, _ = _connect(data_dir)
+    try:
+        row = conn.execute(
+            "SELECT * FROM a2a_peers WHERE token_hash = ? AND revoked_at IS NULL",
+            (presented_hash,),
+        ).fetchone()
+        if row is None:
+            return None
+        if not hmac.compare_digest(str(row["token_hash"]), presented_hash):
+            return None
+        now = _now_iso()
+        conn.execute("UPDATE a2a_peers SET last_seen_at = ? WHERE peer_id = ?", (now, row["peer_id"]))
+        _commit_and_secure(conn, base, db_path)
+        updated = conn.execute("SELECT * FROM a2a_peers WHERE peer_id = ?", (row["peer_id"],)).fetchone()
+        assert updated is not None
+        out = _format_a2a_peer(updated, include_secrets=True)
+        out["is_admin"] = False
+        return out
+    finally:
+        conn.close()
+
+
+def revoke_a2a_peer(
+    peer_id_or_name: str,
+    *,
+    data_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Revoke an active paired A2A peer by ``peer_id`` or ``name``."""
+    needle = (peer_id_or_name or "").strip()
+    if not needle:
+        raise ValueError("Peer ID or name is required.")
+    _, db_path, _ = _resolve_storage(data_dir)
+    if not db_path.is_file():
+        raise ValueError(f"Active A2A peer not found: {needle!r}")
+    conn, base, db_path, _ = _connect(data_dir)
+    try:
+        row = conn.execute(
+            """
+            SELECT * FROM a2a_peers
+            WHERE (peer_id = ? OR name = ?) AND revoked_at IS NULL
+            ORDER BY created_at DESC LIMIT 1
+            """,
+            (needle, needle),
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"Active A2A peer not found: {needle!r}")
+        now = _now_iso()
+        conn.execute("UPDATE a2a_peers SET revoked_at = ? WHERE peer_id = ?", (now, row["peer_id"]))
+        _commit_and_secure(conn, base, db_path)
+        updated = conn.execute("SELECT * FROM a2a_peers WHERE peer_id = ?", (row["peer_id"],)).fetchone()
+        assert updated is not None
+        return _format_a2a_peer(updated, include_secrets=False)
+    finally:
+        conn.close()

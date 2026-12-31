@@ -427,12 +427,13 @@ TOOLS = [
         "name": "a2a_discover",
         "description": (
             "Discover an external Agent2Agent (A2A) endpoint by fetching its /.well-known/agent-card.json "
-            "and returning its skills, streaming support, and auth requirements."
+            "and returning its skills, streaming support, push support, and auth requirements."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "url": {"type": "string", "description": "Base HTTP(S) URL of the remote A2A agent (e.g. 'http://127.0.0.1:8765')."},
+                "auth_env_var": {"type": "string", "description": "Optional environment variable name containing bearer token to reveal authenticated card metadata."},
                 "timeout_seconds": {"type": "number", "description": "HTTP timeout in seconds (default 10).", "default": 10},
             },
             "required": ["url"],
@@ -456,7 +457,10 @@ TOOLS = [
                 "kind": {"type": "string", "enum": list(ledger.VALID_MESSAGE_KINDS), "default": "handoff"},
                 "wake_peer": {"type": "boolean", "description": "Request wake on remote session-bridge A2A gateway.", "default": False},
                 "wake_mode": {"type": "string", "enum": list(wake.VALID_WAKE_MODES), "default": "auto"},
+                "routing_policy": {"type": "string", "enum": list(quota.VALID_ROUTING_POLICIES), "default": "most_headroom"},
+                "failover": {"type": "boolean", "description": "Allow remote wake failover across CLIs when rate-limited.", "default": False},
                 "blind": {"type": "boolean", "description": "Request blind mode when waking a remote peer.", "default": False},
+                "doorbell_url": {"type": "string", "description": "Optional webhook URL for signed task-update doorbell notification."},
                 "auth_env_var": {"type": "string", "description": "Optional environment variable name containing bearer token."},
                 "mirror_to_ledger": {"type": "boolean", "description": "Mirror remote task status into local bridge.db (default true).", "default": True},
                 "timeout_seconds": {"type": "number", "description": "HTTP timeout in seconds (default 30).", "default": 30},
@@ -479,6 +483,26 @@ TOOLS = [
                 "sender": {"type": "string", "description": "Caller identifier for ledger updates.", "default": "a2a-client"},
                 "auth_env_var": {"type": "string", "description": "Optional environment variable name containing bearer token."},
                 "mirror_to_ledger": {"type": "boolean", "description": "Mirror remote status into local bridge.db (default true).", "default": True},
+                "timeout_seconds": {"type": "number", "description": "HTTP timeout in seconds (default 10).", "default": 10},
+            },
+            "required": ["url", "task_id"],
+        },
+    },
+    {
+        "name": "a2a_cancel_task",
+        "description": (
+            "Cancel a task on an external A2A agent via JSON-RPC tasks/cancel and optionally mirror "
+            "the canceled state into local bridge.db / LEDGER.md."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "description": "Base HTTP(S) URL of the remote A2A agent."},
+                "task_id": {"type": "string", "description": "Remote A2A task ID."},
+                "task_slug": {"type": "string", "description": "Optional local ledger slug if different from task_id."},
+                "sender": {"type": "string", "description": "Caller identifier for ledger updates.", "default": "a2a-client"},
+                "auth_env_var": {"type": "string", "description": "Optional environment variable name containing bearer token."},
+                "mirror_to_ledger": {"type": "boolean", "description": "Mirror canceled status into local bridge.db (default true).", "default": True},
                 "timeout_seconds": {"type": "number", "description": "HTTP timeout in seconds (default 10).", "default": 10},
             },
             "required": ["url", "task_id"],
@@ -725,6 +749,7 @@ def dispatch_tool(
     if name == "a2a_discover":
         res = a2a.discover_a2a_agent(
             str(args["url"]),
+            auth_env_var=str(args.get("auth_env_var", "")),
             timeout=float(args.get("timeout_seconds", 10.0)),
         )
         return json.dumps(res, indent=2, ensure_ascii=False)
@@ -740,6 +765,9 @@ def dispatch_tool(
             wake_peer=bool(args.get("wake_peer", False)),
             wake_mode=str(args.get("wake_mode", "auto")),
             blind=bool(args.get("blind", False)),
+            routing_policy=str(args.get("routing_policy", "most_headroom")),
+            failover=bool(args.get("failover", False)),
+            doorbell_url=str(args.get("doorbell_url", "")),
             auth_env_var=str(args.get("auth_env_var", "")),
             mirror_to_ledger=bool(args.get("mirror_to_ledger", True)),
             timeout=float(args.get("timeout_seconds", 30.0)),
@@ -748,6 +776,18 @@ def dispatch_tool(
         return json.dumps(res, indent=2, ensure_ascii=False)
     if name == "a2a_get_task":
         res = a2a.poll_a2a_task(
+            str(args["url"]),
+            str(args["task_id"]),
+            task_slug=str(args.get("task_slug", "")),
+            sender=str(args.get("sender", "a2a-client")),
+            auth_env_var=str(args.get("auth_env_var", "")),
+            mirror_to_ledger=bool(args.get("mirror_to_ledger", True)),
+            timeout=float(args.get("timeout_seconds", 10.0)),
+            data_dir=data_dir,
+        )
+        return json.dumps(res, indent=2, ensure_ascii=False)
+    if name == "a2a_cancel_task":
+        res = a2a.cancel_remote_a2a_task(
             str(args["url"]),
             str(args["task_id"]),
             task_slug=str(args.get("task_slug", "")),
